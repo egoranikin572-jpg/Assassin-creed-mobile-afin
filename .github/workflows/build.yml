@@ -1,0 +1,70 @@
+name: Сборка APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Освободить место на диске
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          android: false
+
+      - name: Кэш Unity Library
+        uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-Android-
+
+      - name: Собрать APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: Android
+          buildMethod: Apollo.EditorTools.ApolloCiBuild.Build
+          versioning: None
+
+      - name: Сохранить APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ApolloShadowOfAthens-apk
+          path: Builds/ApolloShadowOfAthens.apk
+          if-no-files-found: error
+
+      - name: Прикрепить APK к релизу
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: Builds/ApolloShadowOfAthens.apk #if UNITY_EDITOR
+using System.IO;
+using UnityEditor;
+
+namespace Apollo.EditorTools
+{
+    /// <summary>Сборка APK на GitHub Actions: завершает Unity с ошибкой, если APK не получился.</summary>
+    public static class ApolloCiBuild
+    {
+        public static void Build()
+        {
+            string apk = Path.Combine(Directory.GetCurrentDirectory(), "Builds", "ApolloShadowOfAthens.apk");
+            if (File.Exists(apk)) File.Delete(apk);
+            ApolloProjectBuilder.BuildAndroid(false);
+            EditorApplication.Exit(File.Exists(apk) ? 0 : 1);
+        }
+    }
+}
+#endif
